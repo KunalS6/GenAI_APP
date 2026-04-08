@@ -1,4 +1,5 @@
 import os
+import traceback
 from dotenv import load_dotenv
 import streamlit as st
 
@@ -6,9 +7,20 @@ import streamlit as st
 # ENV
 # =======================
 load_dotenv()
-assert os.getenv("GROQ_API_KEY"), "GROQ_API_KEY is missing"
 
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+
+# Safe API handling
+if not GROQ_API_KEY and not GOOGLE_API_KEY:
+    st.error("❌ No API keys found. Add GROQ_API_KEY or GOOGLE_API_KEY in .env")
+    st.stop()
+
+# =======================
+# IMPORTS
+# =======================
 from langchain_groq import ChatGroq
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
@@ -17,23 +29,18 @@ from langchain_core.output_parsers import StrOutputParser
 # =======================
 st.set_page_config(
     page_title="LLM Chat App",
-    page_icon="logo/logo.png",   # <-- logo file (no emoji)
+    page_icon="logo/logo.png",
     layout="wide"
 )
 
 # =======================
-# CUSTOM CSS
+# CUSTOM CSS (UNCHANGED)
 # =======================
 st.markdown("""
 <style>
-body {
-    background-color: #0f172a;
-}
+body { background-color: #0f172a; }
 
-.chat-container {
-    max-width: 900px;
-    margin: auto;
-}
+.chat-container { max-width: 900px; margin: auto; }
 
 .user-msg {
     background: #2563eb;
@@ -55,27 +62,6 @@ body {
     width: fit-content;
     max-width: 80%;
 }
-
-.header {
-    background: linear-gradient(90deg, #2563eb, #7c3aed);
-    padding: 20px;
-    border-radius: 12px;
-    color: white;
-    text-align: center;
-    margin-bottom: 20px;
-}
-
-.header img {
-    width: 60px;
-    margin-bottom: 8px;
-}
-
-.footer {
-    text-align: center;
-    color: #9ca3af;
-    font-size: 12px;
-    margin-top: 40px;
-}
 </style>
 """, unsafe_allow_html=True)
 
@@ -84,16 +70,13 @@ body {
 # =======================
 with st.sidebar:
     st.markdown("## Settings")
-    st.markdown("**Model:** llama-3.1-8b-instant")
-    st.markdown("**Provider:** Groq")
+    st.markdown("**Primary Model:** Groq (Llama 3.1)")
+    st.markdown("**Fallback Model:** Gemini Flash")
     st.divider()
 
     if st.button("New Chat"):
         st.session_state.chat_history = []
         st.rerun()
-
-    st.markdown("---")
-    st.markdown("A fast, production-ready LLM app using Streamlit, LangChain, and Groq")
 
 # =======================
 # HEADER
@@ -101,7 +84,7 @@ with st.sidebar:
 st.markdown("""
 <div class="header">
     <h1>LLM Chat Assistant</h1>
-    <p>Fast • Free • Powered by Groq</p>
+    <p>Fast • Free • Multi-Model</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -112,22 +95,34 @@ if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 
 # =======================
-# MODEL & CHAIN
+# MODELS
 # =======================
-llm = ChatGroq(
-    groq_api_key=os.getenv("GROQ_API_KEY"),
-    model="llama-3.1-8b-instant",
-    temperature=0
-)
+groq_llm = None
+gemini_llm = None
 
-prompt = ChatPromptTemplate.from_messages(
-    [
-        ("system", "You are a helpful, concise assistant."),
-        ("user", "{question}")
-    ]
-)
+if GROQ_API_KEY:
+    groq_llm = ChatGroq(
+        groq_api_key=GROQ_API_KEY,
+        model="llama-3.1-8b-instant",
+        temperature=0
+    )
 
-chain = prompt | llm | StrOutputParser()
+if GOOGLE_API_KEY:
+    gemini_llm = ChatGoogleGenerativeAI(
+        model="gemini-2.5-flash",
+        google_api_key=GOOGLE_API_KEY,
+        temperature=0
+    )
+
+# =======================
+# PROMPT
+# =======================
+prompt = ChatPromptTemplate.from_messages([
+    ("system", "You are a helpful, concise assistant."),
+    ("user", "{question}")
+])
+
+parser = StrOutputParser()
 
 # =======================
 # CHAT UI
@@ -138,15 +133,9 @@ with chat_container:
 
     for msg in st.session_state.chat_history:
         if msg["role"] == "user":
-            st.markdown(
-                f"<div class='user-msg'>{msg['content']}</div>",
-                unsafe_allow_html=True
-            )
+            st.markdown(f"<div class='user-msg'>{msg['content']}</div>", unsafe_allow_html=True)
         else:
-            st.markdown(
-                f"<div class='assistant-msg'>{msg['content']}</div>",
-                unsafe_allow_html=True
-            )
+            st.markdown(f"<div class='assistant-msg'>{msg['content']}</div>", unsafe_allow_html=True)
 
     st.markdown("</div>", unsafe_allow_html=True)
 
@@ -156,17 +145,32 @@ with chat_container:
 user_input = st.chat_input("Type your message…")
 
 if user_input:
-    st.session_state.chat_history.append(
-        {"role": "user", "content": user_input}
-    )
+    st.session_state.chat_history.append({"role": "user", "content": user_input})
 
     with st.spinner("Thinking..."):
-        response = chain.invoke({"question": user_input})
+        response = None
 
-    st.session_state.chat_history.append(
-        {"role": "assistant", "content": response}
-    )
+        # -------- TRY GROQ FIRST --------
+        if groq_llm:
+            try:
+                chain = prompt | groq_llm | parser
+                response = chain.invoke({"question": user_input})
+            except Exception as e:
+                print("Groq failed:", e)
 
+        # -------- FALLBACK TO GEMINI --------
+        if response is None and gemini_llm:
+            try:
+                chain = prompt | gemini_llm | parser
+                response = chain.invoke({"question": user_input})
+            except Exception as e:
+                print("Gemini failed:", e)
+
+        # -------- FINAL FALLBACK --------
+        if response is None:
+            response = "❌ Both models failed. Please check API keys."
+
+    st.session_state.chat_history.append({"role": "assistant", "content": response})
     st.rerun()
 
 # =======================
@@ -174,6 +178,6 @@ if user_input:
 # =======================
 st.markdown("""
 <div class="footer">
-    © 2026 • LLM Chat App • Production Ready
+    © 2026 • LLM Chat App
 </div>
 """, unsafe_allow_html=True)

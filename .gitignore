@@ -6,10 +6,12 @@ __pycache__/
 .env
 venv/
 .env.*
-
+runtime.txt
 # Streamlit
 .streamlit/secrets.toml
 
 # OS
 .DS_Store
 Thumbs.db
+
+
