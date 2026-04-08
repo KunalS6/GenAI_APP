@@ -1,21 +1,61 @@
-# GenAI_APP
-🤖 My first Generative AI app that demonstrates how to use Large Language Models for question answering using document retrieval and prompts.
-=======
-# 🤖 LLM Chat App (Groq + LangChain + Streamlit)
+# 🚀 LLM Chat App (Groq + Gemini Fallback)
 
-A modern, production-ready conversational AI application built using:
+A **fast, free, and production-ready ChatGPT-like web app** built using **Streamlit, LangChain, Groq, and Google Gemini**.
 
-- **LangChain**
-- **Groq (LLaMA 3.1)**
-- **Streamlit**
+---
 
-## 🚀 Features
-- ChatGPT-like UI
-- Ultra-fast Groq inference
-- Session-based chat history
-- Clean and responsive design
-- Production-ready setup
+## ✨ Features
 
-## 🧠 Model
-- `llama-3.1-8b-instant` (Groq)
+* ⚡ **Ultra-fast responses** using Groq (Llama 3.1)
+* 🔁 **Automatic fallback** to Gemini if Groq fails
+* 💬 Clean **ChatGPT-like UI**
+* 🧠 Uses **LangChain** for prompt chaining
+* 🔐 Secure API key handling (.env / Streamlit secrets)
+* 🆓 Fully **free-tier compatible**
 
+---
+
+## 🛠️ Tech Stack
+
+* **Frontend:** Streamlit
+* **LLM Providers:** Groq, Google Gemini
+* **Framework:** LangChain
+* **Environment Management:** python-dotenv
+
+---
+
+## 🔄 Model Flow
+
+```
+User Input
+   ↓
+Groq (Primary - Fastest)
+   ↓ (if fails)
+Gemini (Fallback - Reliable)
+   ↓
+Response to User
+```
+
+---
+
+## 🚨 Error Handling
+
+* Handles API failures gracefully
+* Automatically switches models
+* Prevents app crashes
+
+---
+
+## 📜 License
+
+This project is open-source and available under the MIT License.
+
+---
+
+## 👨‍💻 Author
+
+**Kunal Samanta**
+
+---
+
+⭐ If you like this project, don’t forget to star the repo!
